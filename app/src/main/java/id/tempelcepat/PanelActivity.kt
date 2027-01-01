@@ -117,14 +117,16 @@ class PanelActivity : ComponentActivity() {
 
     private fun copyAndClose(uri: Uri) {
         val app = applicationContext
-        worker.execute {
+        val name = Clip.nameOf(app, uri)
+        // Thread sendiri, tidak antre di belakang thumbnail.
+        Thread {
             val ok = Clip.copy(app, uri)
             runOnUiThread {
-                val text = if (ok) "Tersalin, tinggal paste" else "Gagal menyalin"
+                val text = if (ok) "Tersalin: $name" else "Gagal menyalin: $name"
                 Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
                 finish()
             }
-        }
+        }.start()
     }
 
     private fun recentImages(): List<Uri> {

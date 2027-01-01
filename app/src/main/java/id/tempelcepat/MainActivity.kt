@@ -37,22 +37,34 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33) list += Manifest.permission.POST_NOTIFICATIONS
             ask.launch(list.toTypedArray())
         }
-        button("2. Izinkan tombol melayang") {
+        button("2. Izinkan update otomatis") {
             startActivity(
                 Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:$packageName")
                 )
             )
         }
         button("3. Nyalakan") {
             if (checkSelfPermission(imagePermission) == PackageManager.PERMISSION_GRANTED) {
+                getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("on", true).apply()
                 startForegroundService(Intent(this, ClipService::class.java))
             } else {
                 Toast.makeText(this, "Jalankan langkah 1 dulu (pilih Izinkan semua)", Toast.LENGTH_LONG).show()
             }
         }
-        button("Matikan") { stopService(Intent(this, ClipService::class.java)) }
+        button("Matikan") {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("on", false).apply()
+            stopService(Intent(this, ClipService::class.java))
+        }
+        button("Cek update sekarang") {
+            Toast.makeText(this, "Mengecek...", Toast.LENGTH_SHORT).show()
+            val app = applicationContext
+            Thread {
+                val message = Updater.check(app)
+                runOnUiThread { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
+            }.start()
+        }
         setContentView(layout)
     }
 }

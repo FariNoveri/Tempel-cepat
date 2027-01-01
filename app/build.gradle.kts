@@ -11,8 +11,19 @@ android {
         applicationId = "id.tempelcepat"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
+        versionName = "1.$versionCode"
+    }
+    // Kunci tetap, supaya update bisa menimpa versi lama.
+    signingConfigs {
+        getByName("debug") {
+            System.getenv("KEYSTORE_FILE")?.let {
+                storeFile = file(it)
+                storePassword = System.getenv("KEYSTORE_PASS")
+                keyAlias = "tempel"
+                keyPassword = System.getenv("KEYSTORE_PASS")
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

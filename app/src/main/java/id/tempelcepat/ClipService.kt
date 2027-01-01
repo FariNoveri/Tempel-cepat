@@ -9,30 +9,19 @@ import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.database.ContentObserver
-import android.graphics.Color
-import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.MediaStore
-import android.provider.Settings
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.WindowManager
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.ServiceCompat
-import kotlin.math.abs
 
 class ClipService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var startedAt = 0L
     private var lastId = -1L
-    private var bubble: View? = null
 
     private val observer = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
@@ -43,6 +32,13 @@ class ClipService : Service() {
     }
 
     private val check = Runnable { copyLatestScreenshot() }
+
+    private val update: Runnable = object : Runnable {
+        override fun run() {
+            Thread { Updater.check(applicationContext) }.start()
+            handler.postDelayed(this, 6 * 60 * 60 * 1000L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -56,19 +52,18 @@ class ClipService : Service() {
         contentResolver.registerContentObserver(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, observer
         )
-        showBubble()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (bubble == null) showBubble()
+        handler.removeCallbacks(update)
+        handler.post(update)
         return START_STICKY
     }
 
     override fun onDestroy() {
         contentResolver.unregisterContentObserver(observer)
         handler.removeCallbacks(check)
-        bubble?.let { getSystemService(WindowManager::class.java).removeView(it) }
-        bubble = null
+        handler.removeCallbacks(update)
         super.onDestroy()
     }
 
@@ -85,6 +80,7 @@ class ClipService : Service() {
             .setContentTitle("Tempel Cepat aktif")
             .setContentText("Ketuk untuk buka panel")
             .setContentIntent(open)
+            .setOngoing(true)
             .build()
     }
 
@@ -103,7 +99,7 @@ class ClipService : Service() {
                 if (!c.moveToFirst()) return
                 val id = c.getLong(0)
                 val label = "${c.getString(1)} ${c.getString(2)}"
-                if (id == lastId || !label.contains("screenshot", ignoreCase = true)) return
+                if (id <= lastId || !label.contains("screenshot", ignoreCase = true)) return
                 lastId = id
                 val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
                 Thread {
@@ -117,59 +113,5 @@ class ClipService : Service() {
         } catch (e: SecurityException) {
             // Izin galeri dicabut.
         }
-    }
-
-    private fun showBubble() {
-        if (!Settings.canDrawOverlays(this)) return
-        val windows = getSystemService(WindowManager::class.java)
-        val size = (52 * resources.displayMetrics.density).toInt()
-        val params = WindowManager.LayoutParams(
-            size, size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            y = size * 5
-        }
-        val view = TextView(this).apply {
-            text = "📋"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.argb(220, 0, 103, 192))
-            }
-        }
-        var downX = 0f
-        var downY = 0f
-        var startX = 0
-        var startY = 0
-        var moved = false
-        view.setOnTouchListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    startX = params.x
-                    startY = params.y
-                    moved = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (abs(dx) > 12 || abs(dy) > 12) moved = true
-                    if (moved) {
-                        params.x = startX + dx.toInt()
-                        params.y = startY + dy.toInt()
-                        windows.updateViewLayout(v, params)
-                    }
-                }
-                MotionEvent.ACTION_UP -> if (!moved) startActivity(panelIntent())
-            }
-            true
-        }
-        windows.addView(view, params)
-        bubble = view
     }
 }
